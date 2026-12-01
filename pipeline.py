@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 CHEMIN_CSV = "data/sales_raw.csv"
 CHEMIN_DB = "data/bookworld_reference.db"
 CHEMIN_CATALOGUE = "https://books.toscrape.com"
-
+CHEMIN_API = "https://api.frankfurter.dev/v2/rate/gbp/eur"
 
 def extraire_csv(chemin):
     """ Lit le fichier de ventes sales_raw et renvoie un dataframe, ou None si le fichier est introuvable"""
@@ -60,9 +60,23 @@ def extraire_catalogue(url):
     except requests.exceptions.RequestException as erreur:
         print(f"Scraping impossible : le site {url} est injoignable ({erreur})")
 
+def extraire_taux_change(url):
+    """Interroge l'API Frankfurter pour obtenir le taux de change GBP vers EUR.
+       Renvoie le taux (float), ou None si l'API est injoignable ou répond avec une erreur."""
+    try:
+        reponse = requests.get(url, timeout=10)
+        if reponse.status_code == 200:
+            data = reponse.json()
+            taux = data["rate"]
+            return taux
+        else:
+            print(f"Connexion API impossible : l'API {url} a répondu avec le code HTTP {reponse.status_code}")
+            return None
+    except requests.exceptions.RequestException as erreur:
+        print(f"Connexion API impossible: l'API {url} est injoignable ({erreur})")
 
 def run_pipeline():
-    """Point d'entrée du pipeline : lance les extractions dans l'ordre (CSV, SQLite, scraping).
+    """Point d'entrée du pipeline : lance les extractions dans l'ordre (CSV, SQLite, scraping, API).
        S'arrête avec un message si une source ne peut pas être lue."""
     ventes = extraire_csv(CHEMIN_CSV)
     if ventes is None:
@@ -81,6 +95,13 @@ def run_pipeline():
         print("Pipeline arrêté: le catalogue n'a pas pu être récupéré")
         return
     print(f"catalogue scrapé: {len(catalogue)} livres, colonnes {list(catalogue.columns)}")
+
+    taux_gbp_eur = extraire_taux_change(CHEMIN_API)
+    if taux_gbp_eur is None:
+        print("Pipeline arrêté: le taux de change n'a pas pu être récupéré")
+        return
+    print(f"API requêtée, taux de change GBP vers EUR: {taux_gbp_eur}")
+
 
 if __name__ == "__main__" :
     run_pipeline()
