@@ -20,18 +20,19 @@ def extraire_csv(chemin):
 
 
 def extraire_sqlite(chemin):
-    """Lit les 3 tables de référence de la base SQLite.
-       Renvoie un dictionnaire {nom de table: DataFrame}, ou None si le fichier est introuvable."""
+    """Lit les données de référence utiles dans la base SQLite (requêtes de queries.sql).
+       Renvoie un dictionnaire {nom: DataFrame}, ou None si le fichier est introuvable."""
     # On vérifie avant de se connecter, car sqlite3.connect crée une base vide si le fichier n'existe pas
     if not os.path.exists(chemin):
         print(f"Lecture impossible : le fichier {chemin} est introuvable")
         return None
     conn = sqlite3.connect(chemin)
-    category_rules = pd.read_sql("SELECT * FROM category_rules", conn)
-    channels = pd.read_sql("SELECT * FROM channels", conn)
-    countries = pd.read_sql("SELECT * FROM countries", conn)
+    # Enrichissement : nom de chaque pays
+    pays = pd.read_sql("SELECT country_code, country_name FROM countries", conn)
+    # Filtre : pays inactifs, pour signaler les ventes concernées
+    pays_inactifs = pd.read_sql("SELECT country_code FROM countries WHERE is_active = 0", conn)
     conn.close()
-    return {"category_rules": category_rules, "channels": channels, "countries": countries}
+    return {"pays": pays, "pays_inactifs": pays_inactifs}
 
 
 def extraire_catalogue(url):
@@ -88,7 +89,7 @@ def run_pipeline():
     if donnee_reference is None:
         print(f"Pipeline arrêté: lecture impossible, le fichier {CHEMIN_DB} est introuvable")
         return
-    print(f"base de référence lue: {len(donnee_reference)} tables, {list(donnee_reference.keys())}")
+    print(f"base de référence lue: {len(donnee_reference['pays'])} pays, dont {len(donnee_reference['pays_inactifs'])} inactifs")
 
     catalogue = extraire_catalogue(CHEMIN_CATALOGUE)
     if catalogue is None:
