@@ -68,16 +68,53 @@ def extraire_taux_change(url):
         reponse = requests.get(url, timeout=10)
         if reponse.status_code == 200:
             data = reponse.json()
-            taux = data["rate"]
-            return taux
+            taux_gpb_eur = data["rate"]
+            return taux_gpb_eur
         else:
             print(f"Connexion API impossible : l'API {url} a répondu avec le code HTTP {reponse.status_code}")
             return None
     except requests.exceptions.RequestException as erreur:
         print(f"Connexion API impossible: l'API {url} est injoignable ({erreur})")
 
+def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
+    """Nettoie et enrichit les ventes puis calcule le revenu de chaque vente en GBP puis EUR.
+       Renvoie les ventes détaillées."""
+    # Conversion order_date (str) en datetime
+    ventes["order_date"] = pd.to_datetime(ventes["order_date"])
+    # Enrichissement: prix de chaque livre via le titre
+    ventes = pd.merge(ventes, catalogue, left_on="book_name", right_on="titre", how="left")
+    ventes = ventes.drop(columns="titre")
+    # Enrichissement : nom du pays via country_code
+    ventes = pd.merge(ventes, pays, on="country_code", how="left")
+    # Signalement ventes dont le pays est absent de la base de référence, puis nommé "A déterminer"
+    ventes_pays_absent = ventes["country_name"].isna().sum()
+    print(f"{ventes_pays_absent} ventes ont un pays absent de la base de référence, nom remplacé par 'À déterminer'")
+    ventes["country_name"] = ventes["country_name"].fillna("À déterminer")
+    # Signalement : ventes dans des pays inactifs (elles sont conservées)
+    ventes_inactives = ventes["country_code"].isin(pays_inactifs["country_code"]).sum()
+    print(f"{ventes_inactives} ventes dans des pays inactifs, conservées")
+    # Calcul du revenu de chaque vente en GBP, puis en EUR
+    ventes["revenue_gbp"] = ventes["prix_gbp"] * ventes["quantity"] * (1 - ventes["discount_rate"])
+    ventes["revenue_eur"] = ventes["revenue_gbp"] * taux_gbp_eur
+    return ventes
+
+
+def agreger_par_pays(ventes):
+    """Agrège les ventes détaillées par pays.
+       Renvoie le DataFrame sales_by_country."""
+    # Agrégation par pays : nombre de commandes, quantité et revenus
+    sales_by_country = ventes.groupby(["country_code", "country_name"]).agg(
+        total_orders=("order_id", "nunique"),
+        total_quantity=("quantity", "sum"),
+        total_revenue_gbp=("revenue_gbp", "sum"),
+        total_revenue_eur=("revenue_eur", "sum")).reset_index().round(2)
+    sales_by_country = sales_by_country.sort_values("total_revenue_eur", ascending=False, ignore_index=True)
+    return sales_by_country
+
+
 def run_pipeline():
-    """Point d'entrée du pipeline : lance les extractions dans l'ordre (CSV, SQLite, scraping, API).
+    """Point d'entrée du pipeline : lance les extractions dans l'ordre (CSV, SQLite, scraping, API),
+       puis la transformation des ventes et l'agrégation par pays. 
        S'arrête avec un message si une source ne peut pas être lue."""
     ventes = extraire_csv(CHEMIN_CSV)
     if ventes is None:
@@ -102,6 +139,13 @@ def run_pipeline():
         print("Pipeline arrêté: le taux de change n'a pas pu être récupéré")
         return
     print(f"API requêtée, taux de change GBP vers EUR: {taux_gbp_eur}")
+
+    ventes = transformer_ventes(ventes, catalogue, donnee_reference["pays"], donnee_reference["pays_inactifs"], taux_gbp_eur)
+    print(f"ventes transformées: {ventes.shape[0]} lignes, {ventes.shape[1]} colonnes")
+
+    sales_by_country = agreger_par_pays(ventes)
+    print("sales_by_country:")
+    print(sales_by_country)
 
 
 if __name__ == "__main__" :
