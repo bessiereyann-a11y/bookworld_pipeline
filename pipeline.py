@@ -9,6 +9,9 @@ CHEMIN_CSV = "data/sales_raw.csv"
 CHEMIN_DB = "data/bookworld_reference.db"
 CHEMIN_CATALOGUE = "https://books.toscrape.com"
 CHEMIN_API = "https://api.frankfurter.dev/v2/rate/gbp/eur"
+CHEMIN_DB_FINALE = "data/bookworld_final.db"
+CHEMIN_SCHEMA = "schema_final.sql"
+
 
 def extraire_csv(chemin):
     """ Lit le fichier de ventes sales_raw et renvoie un dataframe, ou None si le fichier est introuvable"""
@@ -79,6 +82,8 @@ def extraire_taux_change(url):
 def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
     """Nettoie et enrichit les ventes puis calcule le revenu de chaque vente en GBP puis EUR.
        Renvoie les ventes détaillées."""
+    # RGPD: suppression des noms et prénoms inutiles pour l'analyse
+    ventes = ventes.drop(columns=["customer_first_name","customer_last_name"])
     # Conversion order_date (str) en datetime
     ventes["order_date"] = pd.to_datetime(ventes["order_date"])
     # Enrichissement: prix de chaque livre via le titre
@@ -96,6 +101,8 @@ def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
     # Calcul du revenu de chaque vente en GBP, puis en EUR
     ventes["revenue_gbp"] = ventes["prix_gbp"] * ventes["quantity"] * (1 - ventes["discount_rate"])
     ventes["revenue_eur"] = ventes["revenue_gbp"] * taux_gbp_eur
+    ventes["revenue_gbp"] = ventes["revenue_gbp"].round(2)
+    ventes["revenue_eur"] = ventes["revenue_eur"].round(2)
     return ventes
 
 
@@ -112,9 +119,37 @@ def agreger_par_pays(ventes):
     return sales_by_country
 
 
+def charger_base_finale(ventes, catalogue, sales_by_country, chemin_db, chemin_schema):
+    """Crée la base finale avec schema_final.sql puis y écrit les 4 tables."""
+    # table pays construite à partir des ventes, pour que chaque vente ait son pays (NL compris)
+    pays = ventes[["country_code", "country_name"]].drop_duplicates()
+    # colonnes de la table ventes, identiques a schema_final.sql
+    ventes_finale = ventes[[
+        "order_id",
+        "order_date",
+        "book_name",
+        "country_code",
+        "channel_code",
+        "quantity",
+        "discount_rate",
+        "revenue_gbp",
+        "revenue_eur"]].copy()
+    ventes_finale["order_date"] = ventes_finale["order_date"].dt.strftime("%Y-%m-%d")
+    conn = sqlite3.connect(chemin_db)
+    # création des tables vides à partir de schema_final.sql
+    with open(chemin_schema, encoding="utf-8") as fichier:
+        conn.executescript(fichier.read())
+    # Ecriture des tables: d'abord pays et catalogue, vers lesquelles les autre pointent
+    pays.to_sql("pays", conn, if_exists="append", index=False)
+    catalogue.to_sql("catalogue", conn, if_exists="append", index=False)
+    ventes_finale.to_sql("ventes", conn, if_exists="append", index=False)
+    sales_by_country.to_sql("sales_by_country", conn, if_exists="append", index=False)
+    conn.close()
+
+
 def run_pipeline():
     """Point d'entrée du pipeline : lance les extractions dans l'ordre (CSV, SQLite, scraping, API),
-       puis la transformation des ventes et l'agrégation par pays. 
+       puis la transformation des ventes et l'agrégation par pays puis écrit la base finale (bookworld_final.db).
        S'arrête avec un message si une source ne peut pas être lue."""
     ventes = extraire_csv(CHEMIN_CSV)
     if ventes is None:
@@ -146,6 +181,9 @@ def run_pipeline():
     sales_by_country = agreger_par_pays(ventes)
     print("sales_by_country:")
     print(sales_by_country)
+
+    charger_base_finale(ventes, catalogue, sales_by_country, CHEMIN_DB_FINALE, CHEMIN_SCHEMA)
+    print(f"base finale créée: {CHEMIN_DB_FINALE}")
 
 
 if __name__ == "__main__" :
