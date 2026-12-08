@@ -43,6 +43,8 @@ CREATE TABLE ventes (
     quantity INTEGER NOT NULL,
     discount_rate REAL NOT NULL,
     revenue_gbp REAL NOT NULL,
+    -- Taux de change GBP vers EUR le jour de la vente
+    rate REAL NOT NULL,
     revenue_eur REAL NOT NULL,
     FOREIGN KEY (country_code) REFERENCES pays (country_code),
     FOREIGN KEY (book_name) REFERENCES catalogue (titre)

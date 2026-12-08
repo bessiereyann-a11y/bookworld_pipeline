@@ -3,20 +3,23 @@ import sqlite3
 import os
 import requests
 from bs4 import BeautifulSoup
+from pathlib import Path
 
+DOSSIER = Path(__file__).parent
 
-CHEMIN_CSV = "data/sales_raw.csv"
-CHEMIN_DB = "data/bookworld_reference.db"
+CHEMIN_CSV = DOSSIER / "data" / "sales_raw.csv"
+CHEMIN_DB = DOSSIER / "data" / "bookworld_reference.db"
 CHEMIN_CATALOGUE = "https://books.toscrape.com"
-CHEMIN_API = "https://api.frankfurter.dev/v2/rate/gbp/eur"
-CHEMIN_DB_FINALE = "data/bookworld_final.db"
-CHEMIN_SCHEMA = "schema_final.sql"
+CHEMIN_API = "https://api.frankfurter.dev/v2/rates"
+CHEMIN_DB_FINALE = DOSSIER / "data" / "bookworld_final.db"
+CHEMIN_SCHEMA = DOSSIER / "schema_final.sql"
 
 
 def extraire_csv(chemin):
     """ Lit le fichier de ventes sales_raw et renvoie un dataframe, ou None si le fichier est introuvable"""
     try:
-        sales_raw = pd.read_csv(chemin)
+        # order_date lue directement en date, utile pour demander à l'API les taux de la période
+        sales_raw = pd.read_csv(chemin, parse_dates=["order_date"])
         return sales_raw
     except FileNotFoundError:
         print(f"Lecture impossible : le fichier {chemin} est introuvable")
@@ -64,15 +67,20 @@ def extraire_catalogue(url):
     except requests.exceptions.RequestException as erreur:
         print(f"Scraping impossible : le site {url} est injoignable ({erreur})")
 
-def extraire_taux_change(url):
+def extraire_taux_change(url, dates):
     """Interroge l'API Frankfurter pour obtenir le taux de change GBP vers EUR.
-       Renvoie le taux (float), ou None si l'API est injoignable ou répond avec une erreur."""
+       Renvoie un dataframe avec la date et le taux de chaque jour sur la periode vente.
+       None si l'API est injoignable ou répond avec une erreur."""
     try:
-        reponse = requests.get(url, timeout=10)
+        date_debut = dates.min().strftime("%Y-%m-%d")
+        date_fin = dates.max().strftime("%Y-%m-%d")
+        reponse = requests.get(url, params={"from": date_debut, "to": date_fin, "base": "gbp", "quotes": "eur"},  timeout=10)
         if reponse.status_code == 200:
             data = reponse.json()
-            taux_gpb_eur = data["rate"]
-            return taux_gpb_eur
+            data = pd.DataFrame(data)
+            data["date"] = pd.to_datetime(data["date"])
+            taux_gbp_eur = data[["date", "rate"]]
+            return taux_gbp_eur
         else:
             print(f"Connexion API impossible : l'API {url} a répondu avec le code HTTP {reponse.status_code}")
             return None
@@ -80,15 +88,17 @@ def extraire_taux_change(url):
         print(f"Connexion API impossible: l'API {url} est injoignable ({erreur})")
 
 def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
-    """Nettoie et enrichit les ventes puis calcule le revenu de chaque vente en GBP puis EUR.
+    """Nettoie et enrichit les ventes puis calcule le revenu au taux le jour de chaque vente en GBP puis EUR.
        Renvoie les ventes détaillées."""
     # RGPD: suppression des noms et prénoms inutiles pour l'analyse
     ventes = ventes.drop(columns=["customer_first_name","customer_last_name"])
-    # Conversion order_date (str) en datetime
-    ventes["order_date"] = pd.to_datetime(ventes["order_date"])
     # Enrichissement: prix de chaque livre via le titre
     ventes = pd.merge(ventes, catalogue, left_on="book_name", right_on="titre", how="left")
     ventes = ventes.drop(columns="titre")
+    # Signalement: ventes écartées dont le livre n'a pas de prix dans le catalogue.
+    ventes_sans_prix = ventes["prix_gbp"].isna().sum()
+    ventes = ventes[ventes["prix_gbp"].notna()]
+    print(f"Nombre de ventes sans prix écartées: {ventes_sans_prix}")
     # Enrichissement : nom du pays via country_code
     ventes = pd.merge(ventes, pays, on="country_code", how="left")
     # Signalement ventes dont le pays est absent de la base de référence, puis nommé "A déterminer"
@@ -98,9 +108,16 @@ def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
     # Signalement : ventes dans des pays inactifs (elles sont conservées)
     ventes_inactives = ventes["country_code"].isin(pays_inactifs["country_code"]).sum()
     print(f"{ventes_inactives} ventes dans des pays inactifs, conservées")
+    # Enrichissement: On fusionne les ventes avec le taux de change du jour de la vente
+    ventes = pd.merge(ventes, taux_gbp_eur, left_on="order_date", right_on="date", how="left")
+    ventes = ventes.drop(columns="date")
+    # Signalement: ventes écartées car la date n'a pas de taux de change
+    ventes_sans_taux = ventes["rate"].isna().sum()
+    ventes = ventes[ventes["rate"].notna()].copy()
+    print(f"Ventes écartées, le taux de change n'a pas pu etre récupéré: {ventes_sans_taux}")
     # Calcul du revenu de chaque vente en GBP, puis en EUR
     ventes["revenue_gbp"] = ventes["prix_gbp"] * ventes["quantity"] * (1 - ventes["discount_rate"])
-    ventes["revenue_eur"] = ventes["revenue_gbp"] * taux_gbp_eur
+    ventes["revenue_eur"] = ventes["revenue_gbp"] * ventes["rate"]
     ventes["revenue_gbp"] = ventes["revenue_gbp"].round(2)
     ventes["revenue_eur"] = ventes["revenue_eur"].round(2)
     return ventes
@@ -133,6 +150,7 @@ def charger_base_finale(ventes, catalogue, sales_by_country, chemin_db, chemin_s
         "quantity",
         "discount_rate",
         "revenue_gbp",
+        "rate",
         "revenue_eur"]].copy()
     ventes_finale["order_date"] = ventes_finale["order_date"].dt.strftime("%Y-%m-%d")
     conn = sqlite3.connect(chemin_db)
@@ -169,11 +187,11 @@ def run_pipeline():
         return
     print(f"catalogue scrapé: {len(catalogue)} livres, colonnes {list(catalogue.columns)}")
 
-    taux_gbp_eur = extraire_taux_change(CHEMIN_API)
+    taux_gbp_eur = extraire_taux_change(CHEMIN_API, ventes["order_date"])
     if taux_gbp_eur is None:
         print("Pipeline arrêté: le taux de change n'a pas pu être récupéré")
         return
-    print(f"API requêtée, taux de change GBP vers EUR: {taux_gbp_eur}")
+    print(f"API requêtée: {len(taux_gbp_eur)} taux GBP vers EUR récupérés")
 
     ventes = transformer_ventes(ventes, catalogue, donnee_reference["pays"], donnee_reference["pays_inactifs"], taux_gbp_eur)
     print(f"ventes transformées: {ventes.shape[0]} lignes, {ventes.shape[1]} colonnes")
