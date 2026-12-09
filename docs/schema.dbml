@@ -1,0 +1,31 @@
+Table catalogue {
+  titre text [pk, not null]
+  prix_gbp real [not null]
+}
+
+Table pays {
+  country_code text [pk, not null]
+  country_name text [not null]
+}
+
+Table ventes {
+  order_id text [pk, not null]
+  order_date date [not null]
+  book_name text [not null, ref: > catalogue.titre]
+  country_code text [not null, ref: > pays.country_code]
+  channel_code text [not null]
+  quantity integer [not null]
+  discount_rate real [not null]
+  revenue_gbp real [not null]
+  rate real [not null, note: 'taux GBP vers EUR du jour de la vente']
+  revenue_eur real [not null]
+}
+
+Table sales_by_country {
+  country_code text [pk, not null, ref: - pays.country_code]
+  country_name text [not null]
+  total_orders integer [not null]
+  total_quantity integer [not null]
+  total_revenue_gbp real [not null]
+  total_revenue_eur real [not null]
+}

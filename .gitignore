@@ -2,6 +2,7 @@
 .env
 __pycache__/
 .DS_Store
-data/
-docs/
 .idea/
+.ipynb_checkpoints/
+data/bookworld_final.db
+docs/*.pdf
