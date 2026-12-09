@@ -28,8 +28,8 @@ def health():
 
 @app.route("/sales-by-country", methods=["GET"])
 def sales_by_country():
-    """Renvoie les ventes agrégées par pays. Nécéssite le token dans l'en-tete Authorization."""
-    # Authentification: le token doit etre envoyé sous la forme de "Bearer <token>
+    """Renvoie les ventes agrégées par pays. Nécessite le token dans l'en-tete Authorization."""
+    # Authentification: le token doit etre envoyé sous la forme de "Bearer <token>"
     if request.headers.get("Authorization") != f"Bearer {API_TOKEN}":
         return jsonify({"status": "erreur", "message": "token manquant ou invalide"}), 401
     # Base finale disponible ?
