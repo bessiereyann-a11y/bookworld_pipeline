@@ -1,6 +1,6 @@
 # BookWorld : pipeline de données et API
 
-Projet final de la formation Data Analyst DataBird (bloc RNCP37827BC01).
+Projet final de la formation Data Analyst DataBird, pour le titre RNCP 37827 « Développeur en intelligence artificielle » (bloc RNCP37827BC01).
 
 Le pipeline récupère les ventes de BookWorld depuis 4 sources (un fichier CSV, une base SQLite, un site web et une API de taux de change), les nettoie et les enrichit, puis les enregistre dans une base SQLite conforme au RGPD. Une API Flask, protégée par un token, met à disposition les ventes agrégées par pays.
 
