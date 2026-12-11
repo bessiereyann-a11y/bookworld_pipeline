@@ -23,6 +23,7 @@ def extraire_csv(chemin):
         return sales_raw
     except FileNotFoundError:
         print(f"Lecture impossible : le fichier {chemin} est introuvable")
+        return None
 
 
 def extraire_sqlite(chemin):
@@ -66,6 +67,7 @@ def extraire_catalogue(url):
             return None
     except requests.exceptions.RequestException as erreur:
         print(f"Scraping impossible : le site {url} est injoignable ({erreur})")
+        return None
 
 def extraire_taux_change(url, dates):
     """Interroge l'API Frankfurter pour obtenir le taux de change GBP vers EUR.
@@ -86,6 +88,7 @@ def extraire_taux_change(url, dates):
             return None
     except requests.exceptions.RequestException as erreur:
         print(f"Connexion API impossible : l'API {url} est injoignable ({erreur})")
+        return None
 
 def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
     """Nettoie et enrichit les ventes puis calcule le revenu au taux le jour de chaque vente en GBP puis EUR.
@@ -154,6 +157,8 @@ def charger_base_finale(ventes, catalogue, sales_by_country, chemin_db, chemin_s
         "revenue_eur"]].copy()
     ventes_finale["order_date"] = ventes_finale["order_date"].dt.strftime("%Y-%m-%d")
     conn = sqlite3.connect(chemin_db)
+    # SQLite ne vérifie les clés étrangères que si on l'active à chaque connexion
+    conn.execute("PRAGMA foreign_keys = ON")
     # création des tables vides à partir de schema_final.sql
     with open(chemin_schema, encoding="utf-8") as fichier:
         conn.executescript(fichier.read())
@@ -204,6 +209,6 @@ def run_pipeline():
     print(f"base finale créée: {CHEMIN_DB_FINALE}")
 
 
-if __name__ == "__main__" :
+if __name__ == "__main__":
     run_pipeline()
 

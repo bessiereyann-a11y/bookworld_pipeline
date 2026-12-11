@@ -56,9 +56,9 @@ def sales_country_code(country_code):
     ventes_country_code = pd.read_sql("SELECT * FROM sales_by_country WHERE country_code = ?", conn, params=[country_code.upper()])
     conn.close()
     if ventes_country_code.empty:
-        return jsonify({"status": "erreur", "message": f"Pays {country_code} introuvable"}), 404
+        return jsonify({"status": "erreur", "message": f"Pays {country_code.upper()} introuvable"}), 404
     else:
-        return jsonify(ventes_country_code.to_dict(orient="records")[0]), 200 
+        return jsonify(ventes_country_code.to_dict(orient="records")[0]), 200
 
 
 if __name__ == "__main__":
