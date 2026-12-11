@@ -9,7 +9,7 @@ from pipeline import DOSSIER, CHEMIN_DB_FINALE
 # Lecture du token dans le fichier .env (il n'est jamais écrit dans le code)
 load_dotenv(DOSSIER / ".env")
 API_TOKEN = os.getenv("API_TOKEN")
-if API_TOKEN is None:
+if not API_TOKEN:
     raise SystemExit("API_TOKEN introuvable: créer le fichier .env (voir README)")
 
 
@@ -28,8 +28,8 @@ def health():
 
 @app.route("/sales-by-country", methods=["GET"])
 def sales_by_country():
-    """Renvoie les ventes agrégées par pays. Nécessite le token dans l'en-tete Authorization."""
-    # Authentification: le token doit etre envoyé sous la forme de "Bearer <token>"
+    """Renvoie les ventes agrégées par pays. Nécessite le token dans l'en-tête Authorization."""
+    # Authentification: le token doit être envoyé sous la forme de "Bearer <token>"
     if request.headers.get("Authorization") != f"Bearer {API_TOKEN}":
         return jsonify({"status": "erreur", "message": "token manquant ou invalide"}), 401
     # Base finale disponible ?
@@ -44,8 +44,8 @@ def sales_by_country():
 
 @app.route("/sales-by-country/<country_code>", methods=["GET"])
 def sales_country_code(country_code):
-    """Renvoie les ventes agrégées d'un seul pays. Nécessite le token dans l'en-tete Authorization."""
-    # Authentification: meme controle que /sales-by-country
+    """Renvoie les ventes agrégées d'un seul pays. Nécessite le token dans l'en-tête Authorization."""
+    # Authentification: même contrôle que /sales-by-country
     if request.headers.get("Authorization") != f"Bearer {API_TOKEN}":
         return jsonify({"status": "erreur", "message": "token manquant ou invalide"}), 401
     # Base finale disponible?
@@ -62,5 +62,5 @@ def sales_country_code(country_code):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5001)
+    app.run(debug=False, port=5001)
 

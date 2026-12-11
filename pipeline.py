@@ -69,7 +69,7 @@ def extraire_catalogue(url):
 
 def extraire_taux_change(url, dates):
     """Interroge l'API Frankfurter pour obtenir le taux de change GBP vers EUR.
-       Renvoie un dataframe avec la date et le taux de chaque jour sur la periode vente.
+       Renvoie un dataframe avec la date et le taux de chaque jour sur la période des ventes.
        None si l'API est injoignable ou répond avec une erreur."""
     try:
         date_debut = dates.min().strftime("%Y-%m-%d")
@@ -85,7 +85,7 @@ def extraire_taux_change(url, dates):
             print(f"Connexion API impossible : l'API {url} a répondu avec le code HTTP {reponse.status_code}")
             return None
     except requests.exceptions.RequestException as erreur:
-        print(f"Connexion API impossible: l'API {url} est injoignable ({erreur})")
+        print(f"Connexion API impossible : l'API {url} est injoignable ({erreur})")
 
 def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
     """Nettoie et enrichit les ventes puis calcule le revenu au taux le jour de chaque vente en GBP puis EUR.
@@ -101,7 +101,7 @@ def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
     print(f"Nombre de ventes sans prix écartées: {ventes_sans_prix}")
     # Enrichissement : nom du pays via country_code
     ventes = pd.merge(ventes, pays, on="country_code", how="left")
-    # Signalement ventes dont le pays est absent de la base de référence, puis nommé "A déterminer"
+    # Signalement ventes dont le pays est absent de la base de référence, puis nommé "À déterminer"
     ventes_pays_absent = ventes["country_name"].isna().sum()
     print(f"{ventes_pays_absent} ventes ont un pays absent de la base de référence, nom remplacé par 'À déterminer'")
     ventes["country_name"] = ventes["country_name"].fillna("À déterminer")
@@ -114,7 +114,7 @@ def transformer_ventes(ventes, catalogue, pays, pays_inactifs, taux_gbp_eur):
     # Signalement: ventes écartées car la date n'a pas de taux de change
     ventes_sans_taux = ventes["rate"].isna().sum()
     ventes = ventes[ventes["rate"].notna()].copy()
-    print(f"Ventes écartées, le taux de change n'a pas pu etre récupéré: {ventes_sans_taux}")
+    print(f"Ventes écartées, le taux de change n'a pas pu être récupéré: {ventes_sans_taux}")
     # Calcul du revenu de chaque vente en GBP, puis en EUR
     ventes["revenue_gbp"] = ventes["prix_gbp"] * ventes["quantity"] * (1 - ventes["discount_rate"])
     ventes["revenue_eur"] = ventes["revenue_gbp"] * ventes["rate"]
@@ -140,7 +140,7 @@ def charger_base_finale(ventes, catalogue, sales_by_country, chemin_db, chemin_s
     """Crée la base finale avec schema_final.sql puis y écrit les 4 tables."""
     # table pays construite à partir des ventes, pour que chaque vente ait son pays (NL compris)
     pays = ventes[["country_code", "country_name"]].drop_duplicates()
-    # colonnes de la table ventes, identiques a schema_final.sql
+    # colonnes de la table ventes, identiques à schema_final.sql
     ventes_finale = ventes[[
         "order_id",
         "order_date",
@@ -157,7 +157,7 @@ def charger_base_finale(ventes, catalogue, sales_by_country, chemin_db, chemin_s
     # création des tables vides à partir de schema_final.sql
     with open(chemin_schema, encoding="utf-8") as fichier:
         conn.executescript(fichier.read())
-    # Ecriture des tables: d'abord pays et catalogue, vers lesquelles les autre pointent
+    # Écriture des tables: d'abord pays et catalogue, vers lesquelles les autres pointent
     pays.to_sql("pays", conn, if_exists="append", index=False)
     catalogue.to_sql("catalogue", conn, if_exists="append", index=False)
     ventes_finale.to_sql("ventes", conn, if_exists="append", index=False)

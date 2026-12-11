@@ -1,4 +1,4 @@
--- Supprime les table si elles existent deja.
+-- Supprime les tables si elles existent déjà.
 
 DROP TABLE IF EXISTS ventes;
 DROP TABLE IF EXISTS sales_by_country;
@@ -32,7 +32,7 @@ CREATE TABLE sales_by_country (
     FOREIGN KEY (country_code) REFERENCES pays (country_code)
 );
 
--- Chaque ventes representé par order_id unique
+-- Chaque vente est représentée par un order_id unique
 
 CREATE TABLE ventes (
     order_id TEXT NOT NULL PRIMARY KEY,
